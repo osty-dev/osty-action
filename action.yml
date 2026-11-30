@@ -1,0 +1,114 @@
+name: Osty Supply-Chain Firewall
+description: Gate lockfiles against signed Osty verdicts, validate .osty/policy.yaml and sign Ed25519 provenance with osty stamp.
+author: Osty
+branding:
+  icon: shield
+  color: blue
+
+inputs:
+  version:
+    description: osty release to download from github.com/osty-dev/osty, as 0.1.0, v0.1.0 or latest. Ignored when osty-bin is set.
+    required: false
+    default: "0.1.0"
+  osty-bin:
+    description: Path to a preinstalled osty binary. Skips the download, for offline or self-hosted runners.
+    required: false
+    default: ""
+  policy:
+    description: Path to .osty/policy.yaml. Empty validates .osty/policy.yaml when it exists. A path you set must exist.
+    required: false
+    default: ""
+  lockfile:
+    description: Lockfile for osty verify (package-lock.json, go.sum, go.mod, requirements.txt or uv.lock). Empty detects one in working-directory.
+    required: false
+    default: ""
+  cache:
+    description: SQLite edge cache holding signed verdicts. Empty uses $OSTY_EDGE_CACHE, or a fresh cache in $RUNNER_TEMP when airgap-archive is set.
+    required: false
+    default: ""
+  airgap-archive:
+    description: Signed osty airgap export archive (.tar.gz) to verify and import into the edge cache before osty verify runs.
+    required: false
+    default: ""
+  airgap-brain-public-key:
+    description: Ed25519 brain public key PEM every bundle in airgap-archive must verify against. Required with airgap-archive.
+    required: false
+    default: ""
+  airgap-manifest-public-key:
+    description: Optional Ed25519 public key PEM that must have signed the airgap-archive manifest.
+    required: false
+    default: ""
+  origin:
+    description: Pull origin passed to osty verify --origin (prod-ci or dev-laptop).
+    required: false
+    default: prod-ci
+  stamp-artifact-digest:
+    description: sha256 digest of a built artifact. When set, the action signs a provenance attestation with osty stamp.
+    required: false
+    default: ""
+  stamp-signing-key:
+    description: Path to the Ed25519 PKCS#8 private key PEM for osty stamp. Empty uses $OSTY_SIGNING_KEY.
+    required: false
+    default: ""
+  stamp-public-key:
+    description: Optional Ed25519 public key PEM. When set, the action checks the new attestation with osty stamp verify.
+    required: false
+    default: ""
+  stamp-out:
+    description: Attestation path, relative to working-directory.
+    required: false
+    default: provenance.json
+  working-directory:
+    description: Directory the action runs in.
+    required: false
+    default: "."
+  fail-on-block:
+    description: When true, fail the step if osty verify quarantines or blocks a dependency. When false, record the outputs and pass.
+    required: false
+    default: "true"
+
+outputs:
+  blocked:
+    description: Number of dependencies osty verify blocked.
+    value: ${{ steps.osty.outputs.blocked }}
+  quarantined:
+    description: Number of dependencies osty verify quarantined.
+    value: ${{ steps.osty.outputs.quarantined }}
+  allowed:
+    description: Number of dependencies osty verify allowed.
+    value: ${{ steps.osty.outputs.allowed }}
+  exit-code:
+    description: Exit code of osty verify (0 passed, 1 held or blocked, 2 usage error).
+    value: ${{ steps.osty.outputs.exit-code }}
+  verdict-json:
+    description: The osty verify --json report as compact JSON.
+    value: ${{ steps.osty.outputs.verdict-json }}
+  verdict-path:
+    description: Path of the osty verify --json report file.
+    value: ${{ steps.osty.outputs.verdict-path }}
+  attestation-path:
+    description: Absolute path of the osty stamp attestation, when one was signed.
+    value: ${{ steps.osty.outputs.attestation-path }}
+
+runs:
+  using: composite
+  steps:
+    - id: osty
+      shell: bash
+      env:
+        OSTY_VERSION: ${{ inputs.version }}
+        OSTY_BIN: ${{ inputs.osty-bin }}
+        POLICY: ${{ inputs.policy }}
+        LOCKFILE: ${{ inputs.lockfile }}
+        CACHE: ${{ inputs.cache }}
+        AIRGAP_ARCHIVE: ${{ inputs.airgap-archive }}
+        AIRGAP_BRAIN_PUBLIC_KEY: ${{ inputs.airgap-brain-public-key }}
+        AIRGAP_MANIFEST_PUBLIC_KEY: ${{ inputs.airgap-manifest-public-key }}
+        ORIGIN: ${{ inputs.origin }}
+        STAMP_ARTIFACT_DIGEST: ${{ inputs.stamp-artifact-digest }}
+        STAMP_SIGNING_KEY: ${{ inputs.stamp-signing-key }}
+        STAMP_PUBLIC_KEY: ${{ inputs.stamp-public-key }}
+        STAMP_OUT: ${{ inputs.stamp-out }}
+        WORKING_DIRECTORY: ${{ inputs.working-directory }}
+        FAIL_ON_BLOCK: ${{ inputs.fail-on-block }}
+      run: '"$GITHUB_ACTION_PATH/scripts/run.sh"'
