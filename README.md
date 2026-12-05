@@ -6,6 +6,20 @@ Osty (osty.dev) is a pre-install supply-chain firewall, runtime lineage, upgrade
 It validates `.osty/policy.yaml` with `osty policy validate`, gates your lockfile with `osty verify` against Ed25519-signed verdicts, and can sign an Ed25519 provenance attestation for your build with `osty stamp`.
 Results land in step outputs and in a Markdown table on the job summary.
 
+## Why use osty-action in GitHub Actions
+
+- **Fail builds on malicious packages before install**: Blocks compromised npm (`package-lock.json`), Python (`uv.lock`, `requirements.txt`) and Go (`go.sum`, `go.mod`) dependencies before `npm ci`, `uv sync` or `go build` runs untrusted install scripts.
+- **Zero SaaS tokens or write permissions**: Runs with `permissions: contents: read`, verifies Ed25519-signed verdicts locally from SQLite or an imported `osty airgap export` archive, and makes no outbound API calls during verification.
+- **Fail-closed supply-chain security**: Unknown or unverified packages are quarantined and fail the job by default (`fail-on-block: "true"`), unlike advisory-only scanners that allow newly published malware through.
+- **Drop-in alternative to Socket and Snyk CI gates**: Pairs Firecracker behavioral detonation verdicts with keyless Sigstore verification of the `osty` binary itself.
+
+| Check | `osty-dev/osty-action` | Static CI scanners (Trivy, Snyk) | SaaS PR apps (Socket) |
+| --- | --- | --- | --- |
+| Blocks malicious `postinstall` / `setup.py` packages pre-install | Yes (detonation + signed verdicts) | No (known CVEs only) | Heuristic alerts on PRs |
+| Runs offline on self-hosted or air-gapped runners | Yes (`osty-bin` + `airgap-archive`) | Partial (CVE DB only) | No |
+| Requires GitHub write permissions or SaaS API token | No (`contents: read` only) | Usually requires API token | Requires GitHub App install |
+| Built-in Ed25519 provenance attestation | Yes (`stamp-artifact-digest`) | No | No |
+
 ## Gate a lockfile on every pull request
 
 ```yaml
@@ -114,6 +128,7 @@ When `stamp-public-key` is set, the action checks the new attestation with `osty
 | `stamp-out` | `provenance.json` | Attestation path, relative to `working-directory`. |
 | `working-directory` | `.` | Directory the action runs in. Paths in other inputs are relative to it. |
 | `fail-on-block` | `true` | `true` fails the step when `osty verify` quarantines or blocks a dependency. `false` records the outputs and passes. |
+| `require-signature` | `false` | `true` fails the step unless `cosign` verifies the Sigstore signature on the release `checksums.txt`. `false` still checks it whenever `cosign` is on `PATH` and the release publishes one. Ignored when `osty-bin` is set. |
 
 If no lockfile is found and `stamp-artifact-digest` is empty, the action fails with exit code 2.
 If no lockfile is found and `stamp-artifact-digest` is set, it only signs provenance.
@@ -158,6 +173,8 @@ The `verdict-json` report has this shape:
 - The action needs no token and no write permission, so `permissions: contents: read` is enough.
 - Inputs reach `scripts/run.sh` only as environment variables and are never interpolated into shell source, so a crafted input cannot inject commands.
 - Downloads come from `https://github.com/osty-dev/osty/releases/download/v<version>/`, and the archive's SHA-256 must match the release `checksums.txt` before the action extracts it.
+- When `cosign` is on `PATH`, for example after `sigstore/cosign-installer`, the action runs `cosign verify-blob` on `checksums.txt` with the release `checksums.txt.sigstore.json` before it trusts any checksum.
+- The signature must come from a workflow in `github.com/osty-dev/osty` running on the `v<version>` tag, issued by `https://token.actions.githubusercontent.com`, and `require-signature: true` fails closed when `cosign` or the bundle is missing.
 - Pin the action to a full commit SHA, such as `osty-dev/osty-action@<sha>`, if your policy requires immutable references.
 - `osty airgap import`, `osty verify` and `osty stamp` make no network calls; only the binary download does, and `osty-bin` removes it.
 - Write signing keys to `$RUNNER_TEMP` with `umask 077`, as in the example above, and never commit them.
