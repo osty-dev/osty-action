@@ -5,6 +5,7 @@ Osty (osty.dev) is a pre-install supply-chain firewall, runtime lineage, upgrade
 `osty-dev/osty-action` runs the Apache 2.0 `osty` CLI in GitHub Actions.
 It validates `.osty/policy.yaml` with `osty policy validate`, gates your lockfile with `osty verify` against Ed25519-signed verdicts, and can sign an Ed25519 provenance attestation for your build with `osty stamp`.
 Results land in step outputs and in a Markdown table on the job summary.
+Active Team workspaces also include optional single-instance self-hosted `osty-proxy` (`deploy/team-proxy/`, Docker Compose or AWS ECS, OSV-first / Osty-shadow starter mode) when teams want inline pull-through registry blocking alongside CI `osty verify`.
 
 ## Why use osty-action in GitHub Actions
 
@@ -189,6 +190,8 @@ GitHub-hosted Ubuntu and macOS runners have all of them.
 - CLI reference: <https://osty.dev/docs/cli>
 - GitHub Actions guide: <https://osty.dev/integrations/github-actions>
 - Policy reference: <https://osty.dev/docs/policy>
+- Self-hosted Team registry proxy (`osty-proxy`): <https://osty.dev/docs/edge-proxy>
+- Self-hosted registry mirror with security scanning: <https://osty.dev/answers/self-hosted-registry-mirror-with-security-scanning>
 
 ## License
 
